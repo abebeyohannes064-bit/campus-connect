@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Campus Connect</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden;
+      background: #fff; color: #000;
+    }
+
+    .app {
+      display: flex; height: 100dvh; width: 100vw; overflow: hidden;
+    }
+
+    /* 1. Folder rail (Left on PC/Tablet, Bottom on Phone) */
+    .rail {
+      width: 68px; min-width: 68px; background: #293a4c; color: #8c9baa;
+      display: flex; flex-direction: column; align-items: center; padding: 10px 0; gap: 6px;
+      user-select: none; z-index: 10;
+    }
+    .rail-item {
+      width: 58px; padding: 8px 2px; border-radius: 8px; display: flex; flex-direction: column;
+      align-items: center; gap: 3px; cursor: pointer; font-size: 0.65rem; font-weight: 500;
+      position: relative; color: #a7b6c4; text-decoration: none;
+    }
+    .rail-item .ico { font-size: 1.25rem; line-height: 1; }
+    .rail-item:hover { background: #34475b; color: #fff; }
+    .rail-item.active { background: #1e2c3a; color: #6ab3f3; }
+    .rail-badge {
+      position: absolute; top: 2px; right: 6px; background: #419fd9; color: #fff;
+      font-size: 0.6rem; padding: 1px 5px; border-radius: 10px; font-weight: 700;
+    }
+    .rail-spacer { flex: 1; }
+
+    /* 2. Middle chat list */
+    .sidebar {
+      width: 310px; min-width: 260px; background: #fff; border-right: 1px solid #e6e9ec;
+      display: flex; flex-direction: column; height: 100%;
+    }
+    .search-wrap { padding: 10px 12px; display: flex; gap: 6px; align-items: center; border-bottom: 1px solid #f0f2f4; }
+    .search-wrap input {
+      flex: 1; min-width: 0; background: #f1f1f1; border: none; border-radius: 20px;
+      padding: 9px 14px; font-size: 0.9rem; color: #222;
+    }
+    .search-wrap input:focus { outline: none; background: #eaeaea; }
+    .chat-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+    .section-label {
+      padding: 7px 12px; font-size: 0.72rem; color: #2b7bba; font-weight: 700;
+      background: #f4f7fa; text-transform: uppercase; letter-spacing: 0.03em;
+    }
+    .chat-row {
+      display: flex; align-items: center; gap: 10px; padding: 10px 12px; cursor: pointer;
+    }
+    .chat-row:hover { background: #f4f4f5; }
+    .chat-row.active { background: #419fd9; color: #fff; }
+    .avatar {
+      width: 44px; height: 44px; min-width: 44px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-weight: 700; font-size: 1rem;
+    }
+    .chat-info { flex: 1; min-width: 0; }
+    .chat-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .chat-name { font-weight: 600; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chat-time { font-size: 0.72rem; color: #707579; white-space: nowrap; }
+    .chat-row.active .chat-time { color: #e2f2fc; }
+    .chat-preview {
+      font-size: 0.82rem; color: #707579; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+    .chat-row.active .chat-preview { color: #e9f5fd; }
+    .preview-sender { font-weight: 600; color: #2b7bba; }
+    .chat-row.active .preview-sender { color: #fff; }
+
+    /* 3. Active chat area */
+    .main {
+      flex: 1; display: flex; flex-direction: column; height: 100%; min-width: 0;
+      background: linear-gradient(135deg, #c9e4c5 0%, #99d1b6 50%, #c6dfaf 100%);
+    }
+    .chat-header {
+      background: #fff; padding: 9px 14px; border-bottom: 1px solid #e6e9ec;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .back-btn {
+      display: none; background: none; border: none; font-size: 1.35rem; cursor: pointer;
+      color: #2b7bba; padding: 2px 6px; line-height: 1;
+    }
+    .header-left { flex: 1; min-width: 0; }
+    .header-left.clickable { cursor: pointer; }
+    .header-left.clickable:hover strong { color: #2b7bba; }
+    .header-left strong { display: block; font-size: 0.98rem; color: #111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .header-left span { font-size: 0.78rem; color: #707579; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    #messages {
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: 14px 18px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .date-pill {
+      align-self: center; background: rgba(74, 114, 86, 0.45); color: #fff;
+      font-size: 0.74rem; padding: 3px 12px; border-radius: 12px; margin: 6px 0; font-weight: 600;
+    }
+    .empty {
+      align-self: center; margin-top: 70px; background: rgba(255,255,255,0.88);
+      color: #444; padding: 12px 18px; border-radius: 14px; font-size: 0.9rem;
+      text-align: center; max-width: 85%;
+    }
+    .msg {
+      max-width: 72%; padding: 7px 11px 6px; border-radius: 10px;
+      background: #fff; color: #111; align-self: flex-start;
+      box-shadow: 0 1px 1px rgba(0,0,0,0.08); line-height: 1.35; font-size: 0.92rem;
+      word-wrap: break-word; overflow-wrap: break-word;
+    }
+    .msg.mine { background: #effdde; align-self: flex-end; }
+    .sender-name {
+      font-size: 0.76rem; font-weight: 700; color: #2b7bba; margin-bottom: 2px;
+      cursor: pointer; display: inline-block;
+    }
+    .sender-name:hover { text-decoration: underline; }
+    .msg-meta {
+      display: inline-block; float: right; margin: 4px 0 0 10px;
+      font-size: 0.68rem; color: #7b8c7c;
+    }
+    .ticks { color: #54a54f; font-weight: 700; margin-left: 2px; }
+    .file-link { color: #2b7bba; text-decoration: none; font-weight: 600; word-break: break-all; }
+
+    .composer {
+      background: #fff; padding: 8px 12px; border-top: 1px solid #e6e9ec;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .icon-btn {
+      background: none; border: none; font-size: 1.25rem; cursor: pointer;
+      color: #707579; padding: 4px 6px; flex-shrink: 0;
+    }
+    .icon-btn:hover { color: #2b7bba; }
+    .composer input[type="text"] {
+      flex: 1; min-width: 0; border: none; font-size: 0.95rem; padding: 8px 4px; color: #111;
+    }
+    .composer input[type="text"]:focus { outline: none; }
+    .send-btn {
+      background: #419fd9; color: #fff; border: none; padding: 8px 14px;
+      border-radius: 18px; font-weight: 600; cursor: pointer; font-size: 0.85rem; flex-shrink: 0;
+    }
+    .readonly-bar {
+      background: #fff; padding: 13px; text-align: center; color: #707579; font-size: 0.88rem;
+      border-top: 1px solid #e6e9ec;
+    }
+
+    /* Modals */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: flex;
+      align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal {
+      background: #fff; border-radius: 12px; padding: 20px; width: 100%; max-width: 420px;
+      max-height: 90dvh; overflow-y: auto; box-shadow: 0 12px 30px rgba(0,0,0,0.2);
+    }
+    .modal h3 { margin: 0 0 12px; color: #222; }
+    .modal label { display: block; font-size: 0.78rem; color: #5b646d; margin: 10px 0 4px; font-weight: 600; }
+    .modal input, .modal select {
+      width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #d7dde2; font-size: 0.92rem;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+    .btn {
+      background: #419fd9; color: #fff; border: none; padding: 7px 12px; border-radius: 8px;
+      cursor: pointer; font-weight: 600; font-size: 0.82rem; white-space: nowrap;
+    }
+    .btn.secondary { background: #eef1f4; color: #333; }
+    .hidden { display: none !important; }
+    .result-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 0; border-bottom: 1px solid #eef1f4;
+    }
+    .role-tag {
+      font-size: 0.65rem; color: #5b646d; text-transform: uppercase;
+      font-weight: 700; background: #eef1f4; padding: 2px 6px; border-radius: 6px;
+      margin-left: 4px;
+    }
+    .info-box {
+      background: #f6f8fa; border-radius: 10px; padding: 12px; margin-top: 10px;
+      font-size: 0.86rem; line-height: 1.65; color: #333;
+    }
+    .info-box strong { color: #111; }
+
+    /* Tablet layout (601px - 900px) */
+    @media (max-width: 900px) and (min-width: 601px) {
+      .rail { width: 58px; min-width: 58px; }
+      .rail-item { width: 50px; font-size: 0.6rem; }
+      .sidebar { width: 240px; min-width: 210px; }
+      .msg { max-width: 82%; }
+    }
+
+    /* Android / Phone layout (<= 600px) */
+    @media (max-width: 600px) {
+      .app { flex-direction: column; }
+
+      .rail {
+        order: 3; width: 100%; min-width: 100%; height: 58px;
+        flex-direction: row; justify-content: space-around; align-items: center;
+        padding: 4px 2px; gap: 0; border-top: 1px solid #1e2c3a;
+      }
+      .rail-spacer { display: none; }
+      .rail-item { width: auto; flex: 1; padding: 6px 2px; font-size: 0.58rem; }
+      .rail-item .ico { font-size: 1.1rem; }
+      .rail-badge { top: 0; right: 14%; }
+
+      .sidebar {
+        order: 1; width: 100%; min-width: 100%; height: auto; flex: 1; border-right: none;
+      }
+      .main {
+        order: 1; display: none; width: 100%; height: auto; flex: 1;
+      }
+      .app.chat-open .sidebar { display: none; }
+      .app.chat-open .main { display: flex; }
+      .app.chat-open .rail { display: none; }
+      .back-btn { display: inline-block; }
+
+      .msg { max-width: 86%; font-size: 0.9rem; }
+      #messages { padding: 10px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- 1. FOLDER RAIL -->
+    <nav class="rail">
+      <div class="rail-item active" onclick="setFolder('all', this)">
+        <span class="ico">💬</span><span>All</span>
+        <span class="rail-badge" id="badgeAll">0</span>
+      </div>
+      <div class="rail-item" onclick="setFolder('dm', this)">
+        <span class="ico">👤</span><span>Friends</span>
+      </div>
+      <div class="rail-item" onclick="setFolder('group', this)">
+        <span class="ico">👥</span><span>Groups</span>
+      </div>
+      <div class="rail-item" onclick="setFolder('channel', this)">
+        <span class="ico">📢</span><span>Channels</span>
+      </div>
+      <div class="rail-item" onclick="openCreateModal()">
+        <span class="ico">➕</span><span>New</span>
+      </div>
+      <div class="rail-item" onclick="openProfileModal()">
+        <span class="ico">🧑</span><span>Profile</span>
+      </div>
+      <div class="rail-spacer"></div>
+      <a class="rail-item" href="/logout" title="Logout ({{ user_name }} @{{ user_username }})">
+        <span class="ico">🚪</span><span>Exit</span>
+      </a>
+    </nav>
+
+    <!-- 2. CHAT LIST -->
+    <aside class="sidebar">
+      <div class="search-wrap">
+        <input id="searchInput" placeholder="Search @username, name, or groups..." oninput="onSearchInput()" />
+        <button class="icon-btn" title="Browse public groups & channels" onclick="openDiscoverModal()">🔍</button>
+      </div>
+      <div class="chat-list" id="chatList"></div>
+    </aside>
+
+    <!-- 3. ACTIVE CHAT AREA -->
+    <main class="main">
+      <div class="chat-header">
+        <button class="back-btn" onclick="closeChatMobile()" aria-label="Back">←</button>
+        <div class="header-left" id="headerInfo" onclick="onHeaderClick()">
+          <strong id="activeRoomName">Select a chat</strong>
+          <span id="activeRoomMeta">Signed in as {{ user_name }} (@{{ user_username }})</span>
+        </div>
+        <button class="btn secondary hidden" id="membersBtn" onclick="openMembersModal()">👥 Members</button>
+      </div>
+
+      <div id="messages">
+        <div class="empty">Select a chat, or search a friend's <b>@username</b> to message privately.</div>
+      </div>
+
+      <div class="composer hidden" id="composer">
+        <input type="file" id="fileInput" style="display:none;" onchange="uploadFile()" />
+        <button class="icon-btn" title="Attach file" onclick="document.getElementById('fileInput').click()">📎</button>
+        <input type="text" id="msgInput" placeholder="Write a message..." onkeypress="if(event.key==='Enter') sendMsg()" />
+        <button class="send-btn" onclick="sendMsg()">Send</button>
+      </div>
+      <div class="readonly-bar hidden" id="readonlyBar">
+        Only channel admins can post messages in this channel.
+      </div>
+    </main>
+  </div>
+
+  <!-- CREATE GROUP / CHANNEL MODAL -->
+  <div class="modal-bg hidden" id="createModal">
+    <div class="modal">
+      <h3>New Group or Channel</h3>
+      <label>Name</label>
+      <input id="newRoomName" placeholder="e.g. Cybersecurity Batch 2019" />
+      <label>Description</label>
+      <input id="newRoomDesc" placeholder="Short description" />
+      <label>Type</label>
+      <select id="newRoomType">
+        <option value="group">Group (Everyone can chat & share files)</option>
+        <option value="channel">Channel (Only you can post)</option>
+      </select>
+      <div class="modal-actions">
+        <button class="btn secondary" onclick="closeModals()">Cancel</button>
+        <button class="btn" onclick="createRoom()">Create</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BROWSE PEOPLE & PUBLIC GROUPS MODAL -->
+  <div class="modal-bg hidden" id="discoverModal">
+    <div class="modal">
+      <h3>Find Friends & Groups</h3>
+      <label>People (Private 1-on-1 Chat)</label>
+      <div id="peopleList" style="max-height:180px; overflow-y:auto;"></div>
+      <label>Public Groups & Channels</label>
+      <div id="discoverList" style="max-height:180px; overflow-y:auto;"></div>
+      <div class="modal-actions">
+        <button class="btn secondary" onclick="closeModals()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MY PROFILE MODAL -->
+  <div class="modal-bg hidden" id="profileModal">
+    <div class="modal">
+      <h3>My Profile</h3>
+      <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
+        <div class="avatar" id="profAvatar" style="width:54px; height:54px; font-size:1.25rem; background:#419fd9;"></div>
+        <div>
+          <strong id="profHeaderName" style="font-size:1rem;"></strong>
+          <div id="profUsername" style="font-size:0.82rem; color:#2b7bba;"></div>
+          <div id="profUvId" style="font-size:0.78rem; color:#707579;"></div>
+        </div>
+      </div>
+      <label>Full Name</label>
+      <input id="profFullName" />
+      <label>Department</label>
+      <select id="profDept">
+        <option value="Cybersecurity">Cybersecurity</option>
+        <option value="Computer Science">Computer Science</option>
+        <option value="Software Engineering">Software Engineering</option>
+        <option value="Electrical Engineering">Electrical Engineering</option>
+        <option value="Information Technology">Information Technology</option>
+        <option value="Other">Other</option>
+      </select>
+      <div class="modal-actions">
+        <button class="btn secondary" onclick="closeModals()">Close</button>
+        <button class="btn" onclick="saveProfile()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- OTHER STUDENT PROFILE MODAL (Click any sender name or DM header) -->
+  <div class="modal-bg hidden" id="userProfileModal">
+    <div class="modal">
+      <h3>Student Profile</h3>
+      <div style="display:flex; align-items:center; gap:12px;">
+        <div class="avatar" id="uProfAvatar" style="width:58px; height:58px; font-size:1.35rem; background:#419fd9;"></div>
+        <div>
+          <strong id="uProfName" style="font-size:1.05rem;"></strong>
+          <div id="uProfUsername" style="font-size:0.86rem; color:#2b7bba; font-weight:600;"></div>
+        </div>
+      </div>
+      <div class="info-box">
+        <div><strong>University ID:</strong> <span id="uProfUvId"></span></div>
+        <div><strong>Department:</strong> <span id="uProfDept"></span></div>
+        <div><strong>Joined:</strong> <span id="uProfJoined"></span></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn secondary" onclick="closeModals()">Close</button>
+        <button class="btn" id="uProfMsgBtn">💬 Message</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GROUP / CHANNEL MEMBERS (ADD & MESSAGE PRIVATELY) MODAL -->
+  <div class="modal-bg hidden" id="membersModal">
+    <div class="modal">
+      <h3 id="membersModalTitle">Members</h3>
+      <label>Add Student (search by @username, name, or ID)</label>
+      <input id="addMemberSearch" placeholder="Type @username or name..." oninput="searchMembersToAdd()" />
+      <div id="addMemberResults" style="max-height:140px; overflow-y:auto; margin-bottom:10px;"></div>
+
+      <label>Current Members (click name for profile or Message)</label>
+      <div id="currentMembersList" style="max-height:210px; overflow-y:auto;"></div>
+
+      <div class="modal-actions">
+        <button class="btn secondary" onclick="closeModals()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const CURRENT_USER_ID = "{{ user_uv_id }}";
+    const AVATAR_COLORS = ["#e17076", "#eda86c", "#a695e7", "#7bc862", "#65aadd", "#ee7aae", "#6ec9cb"];
+    const socket = io();
+
+    let rooms = [];
+    let currentFolder = "all";
+    let activeRoom = null;
+    let lastDateLabel = "";
+    let currentMemberIds = new Set();
+
+    function avatarColor(str) {
+      let h = 0;
+      for (let i = 0; i < str.length; i++) h = str.charCodeAt(i) + ((h << 5) - h);
+      return AVATAR_COLORS[Math.abs(h) % AVATAR_COLORS.length];
+    }
+
+    function initials(name) {
+      return (name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0].toUpperCase()).join("");
+    }
+
+    function setFolder(folder, el) {
+      currentFolder = folder;
+      document.querySelectorAll(".rail-item").forEach(i => i.classList.remove("active"));
+      el.classList.add("active");
+      onSearchInput();
+    }
+
+    function closeChatMobile() {
+      document.getElementById("app").classList.remove("chat-open");
+    }
+
+    function onHeaderClick() {
+      if (!activeRoom) return;
+      if (activeRoom.room_type === "dm" && activeRoom.other_uv_id) {
+        openUserProfile(activeRoom.other_uv_id);
+      } else if (activeRoom.room_type !== "dm") {
+        openMembersModal();
+      }
+    }
+
+    async function loadRooms(selectRoomId = null) {
+      const res = await fetch("/api/rooms");
+      if (res.status === 401) { window.location.href = "/login"; return; }
+      rooms = await res.json();
+      document.getElementById("badgeAll").textContent = rooms.length;
+      renderChatList();
+      if (selectRoomId) {
+        const target = rooms.find(r => r.id === selectRoomId);
+        if (target) selectRoom(target);
+      }
+    }
+
+    function renderChatList() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase().replace(/^@/, "");
+      const list = document.getElementById("chatList");
+      list.innerHTML = "";
+
+      const filtered = rooms.filter(r => {
+        if (currentFolder !== "all" && r.room_type !== currentFolder) return false;
+        if (!q) return true;
+        return (r.display_name || "").toLowerCase().includes(q) || (r.display_sub || "").toLowerCase().includes(q);
+      });
+
+      if (!filtered.length && !q) {
+        list.innerHTML = `<div style="padding:18px; text-align:center; color:#707579; font-size:0.84rem;">
+          No chats here yet. Search a friend's <b>@username</b> above or tap <b>🔍</b>.
+        </div>`;
+        return;
+      }
+
+      filtered.forEach(r => {
+        const row = document.createElement("div");
+        row.className = "chat-row" + (activeRoom && activeRoom.id === r.id ? " active" : "");
+        row.onclick = () => selectRoom(r);
+        const tick = r.last_sender === CURRENT_USER_ID ? "✓✓ " : "";
+
+        let previewHtml = "";
+        if (r.last_text || r.last_file) {
+          const msgBody = r.last_text || `📎 ${r.last_file}`;
+          if (r.room_type !== "dm" && r.last_sender) {
+            const senderLabel = r.last_sender === CURRENT_USER_ID ? "You" : (r.last_sender_name || "Member");
+            previewHtml = `<span class="preview-sender">${escapeHtml(senderLabel)}:</span> ${escapeHtml(msgBody)}`;
+          } else {
+            previewHtml = escapeHtml(msgBody);
+          }
+        } else {
+          previewHtml = escapeHtml(r.display_sub);
+        }
+
+        row.innerHTML = `
+          <div class="avatar" style="background:${avatarColor(r.display_name)}">${escapeHtml(initials(r.display_name))}</div>
+          <div class="chat-info">
+            <div class="chat-top">
+              <div class="chat-name">${escapeHtml(r.display_name)}</div>
+              <div class="chat-time">${tick}${escapeHtml(r.last_time || "")}</div>
+            </div>
+            <div class="chat-preview">${previewHtml}</div>
+          </div>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    async function onSearchInput() {
+      const raw = document.getElementById("searchInput").value.trim();
+      const q = raw.toLowerCase().replace(/^@/, "");
+      const list = document.getElementById("chatList");
+
+      renderChatList();
+      if (!q) return;
+
+      const uRes = await fetch(`/api/users/search?q=${encodeURIComponent(raw)}`);
+      const users = await uRes.json();
+
+      if (users.length) {
+        const header = document.createElement("div");
+        header.className = "section-label";
+        header.textContent = "Global Search (Students)";
+        list.appendChild(header);
+
+        users.forEach(u => {
+          const row = document.createElement("div");
+          row.className = "chat-row";
+          row.onclick = () => {
+            document.getElementById("searchInput").value = "";
+            openUserProfile(u.uv_id);
+          };
+          row.innerHTML = `
+            <div class="avatar" style="background:${avatarColor(u.full_name)}">${escapeHtml(initials(u.full_name))}</div>
+            <div class="chat-info">
+              <div class="chat-top">
+                <div class="chat-name">${escapeHtml(u.full_name)}</div>
+              </div>
+              <div class="chat-preview">@${escapeHtml(u.username)} • ${escapeHtml(u.department)}</div>
+            </div>
+          `;
+          list.appendChild(row);
+        });
+      }
+    }
+
+    async function selectRoom(room) {
+      if (activeRoom) socket.emit("leave", { room_id: activeRoom.id });
+      activeRoom = room;
+      lastDateLabel = "";
+      socket.emit("join", { room_id: room.id });
+
+      document.getElementById("app").classList.add("chat-open");
+      document.getElementById("activeRoomName").textContent = room.display_name;
+      document.getElementById("headerInfo").classList.add("clickable");
+
+      const membersBtn = document.getElementById("membersBtn");
+      if (room.room_type === "dm") {
+        document.getElementById("activeRoomMeta").textContent = room.display_sub + " • private chat";
+        membersBtn.classList.add("hidden");
+      } else {
+        document.getElementById("activeRoomMeta").textContent =
+          `${room.member_count} members • ${room.room_type}`;
+        membersBtn.classList.remove("hidden");
+      }
+
+      const canPost = room.room_type === "group" || room.room_type === "dm" || room.role === "admin";
+      document.getElementById("composer").classList.toggle("hidden", !canPost);
+      document.getElementById("readonlyBar").classList.toggle("hidden", canPost);
+
+      const res = await fetch(`/api/rooms/${room.id}/messages`);
+      const msgs = await res.json();
+      const box = document.getElementById("messages");
+      box.innerHTML = "";
+      if (!msgs.length) {
+        box.innerHTML = `<div class="empty">No messages yet. Say hello!</div>`;
+      } else {
+        msgs.forEach(renderMessage);
+      }
+      renderChatList();
+    }
+
+    function renderMessage(m) {
+      if (!activeRoom || m.room_id !== activeRoom.id) return;
+      const box = document.getElementById("messages");
+      const empty = box.querySelector(".empty");
+      if (empty) empty.remove();
+
+      if (m.date_label && m.date_label !== lastDateLabel) {
+        lastDateLabel = m.date_label;
+        const dp = document.createElement("div");
+        dp.className = "date-pill";
+        dp.textContent = m.date_label;
+        box.appendChild(dp);
+      }
+
+      const isMine = m.sender_id === CURRENT_USER_ID;
+      const div = document.createElement("div");
+      div.className = "msg" + (isMine ? " mine" : "");
+
+      if (!isMine && activeRoom.room_type !== "dm") {
+        const sn = document.createElement("div");
+        sn.className = "sender-name";
+        sn.textContent = m.sender_name;
+        sn.title = "Click to view profile";
+        sn.onclick = () => openUserProfile(m.sender_id);
+        div.appendChild(sn);
+        div.appendChild(document.createElement("br"));
+      }
+
+      if (m.text) {
+        const span = document.createElement("span");
+        span.textContent = m.text;
+        div.appendChild(span);
+      }
+      if (m.file_name) {
+        const a = document.createElement("a");
+        a.className = "file-link";
+        a.href = m.file_name.startsWith("http")
+          ? m.file_name
+          : `/uploads/${encodeURIComponent(m.file_name)}`;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = `📎 ${m.original_file_name || m.file_name}`;
+        div.appendChild(a);
+      }
+
+      const meta = document.createElement("span");
+      meta.className = "msg-meta";
+      meta.innerHTML = `${escapeHtml(m.created_at)}${isMine ? '<span class="ticks">✓✓</span>' : ''}`;
+      div.appendChild(meta);
+
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function sendMsg() {
+      const input = document.getElementById("msgInput");
+      const text = input.value.trim();
+      if (!text || !activeRoom) return;
+      socket.emit("send_message", { room_id: activeRoom.id, text });
+      input.value = "";
+    }
+
+    async function uploadFile() {
+      const input = document.getElementById("fileInput");
+      if (!input.files.length || !activeRoom) return;
+      const formData = new FormData();
+      formData.append("file", input.files[0]);
+      formData.append("room_id", activeRoom.id);
+      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.error || "Upload failed");
+      }
+      input.value = "";
+    }
+
+    function openCreateModal() { document.getElementById("createModal").classList.remove("hidden"); }
+
+    async function openDiscoverModal() {
+      document.getElementById("discoverModal").classList.remove("hidden");
+      const q = document.getElementById("searchInput").value.trim();
+
+      const uRes = await fetch(`/api/users/search?q=${encodeURIComponent(q)}`);
+      const users = await uRes.json();
+      const pDiv = document.getElementById("peopleList");
+      pDiv.innerHTML = users.length ? "" : "<div style='color:#707579;font-size:0.84rem;'>No students found.</div>";
+      users.forEach(u => {
+        const row = document.createElement("div");
+        row.className = "result-row";
+        row.innerHTML = `
+          <div style="cursor:pointer;" onclick="openUserProfile('${escapeHtml(u.uv_id)}')">
+            <strong>${escapeHtml(u.full_name)}</strong> <span style="color:#2b7bba;font-size:0.8rem;">@${escapeHtml(u.username)}</span>
+            <div style="font-size:0.76rem;color:#707579;">${escapeHtml(u.department)}</div>
+          </div>
+          <button class="btn" onclick="startDM('${escapeHtml(u.uv_id)}')">Chat</button>
+        `;
+        pDiv.appendChild(row);
+      });
+
+      const rRes = await fetch(`/api/rooms/discover?q=${encodeURIComponent(q)}`);
+      const items = await rRes.json();
+      const dDiv = document.getElementById("discoverList");
+      dDiv.innerHTML = items.length ? "" : "<div style='color:#707579;font-size:0.84rem;'>No public rooms found.</div>";
+      items.forEach(r => {
+        const row = document.createElement("div");
+        row.className = "result-row";
+        row.innerHTML = `
+          <div>
+            <strong>${escapeHtml(r.name)}</strong>
+            <div style="font-size:0.76rem;color:#707579;">${r.room_type} • ${r.member_count} members</div>
+          </div>
+          ${r.joined
+            ? "<span style='color:#707579;font-size:0.8rem;'>Joined</span>"
+            : `<button class="btn" onclick="joinPublic(${r.id})">Join</button>`}
+        `;
+        dDiv.appendChild(row);
+      });
+    }
+
+    function closeModals() {
+      document.getElementById("createModal").classList.add("hidden");
+      document.getElementById("discoverModal").classList.add("hidden");
+      document.getElementById("profileModal").classList.add("hidden");
+      document.getElementById("userProfileModal").classList.add("hidden");
+      document.getElementById("membersModal").classList.add("hidden");
+    }
+
+    async function openProfileModal() {
+      const res = await fetch("/api/profile");
+      if (!res.ok) return;
+      const u = await res.json();
+      document.getElementById("profAvatar").textContent = initials(u.full_name);
+      document.getElementById("profAvatar").style.background = avatarColor(u.full_name);
+      document.getElementById("profHeaderName").textContent = u.full_name;
+      document.getElementById("profUsername").textContent = `@${u.username}`;
+      document.getElementById("profUvId").textContent = `University ID: ${u.uv_id}`;
+      document.getElementById("profFullName").value = u.full_name;
+      document.getElementById("profDept").value = u.department;
+      document.getElementById("profileModal").classList.remove("hidden");
+    }
+
+    async function openUserProfile(uvId) {
+      if (!uvId) return;
+      if (uvId === CURRENT_USER_ID) { openProfileModal(); return; }
+
+      const res = await fetch(`/api/users/${encodeURIComponent(uvId)}`);
+      if (!res.ok) { alert("Could not load student profile"); return; }
+      const u = await res.json();
+
+      closeModals();
+      document.getElementById("uProfAvatar").textContent = initials(u.full_name);
+      document.getElementById("uProfAvatar").style.background = avatarColor(u.full_name);
+      document.getElementById("uProfName").textContent = u.full_name;
+      document.getElementById("uProfUsername").textContent = `@${u.username}`;
+      document.getElementById("uProfUvId").textContent = u.uv_id;
+      document.getElementById("uProfDept").textContent = u.department;
+      document.getElementById("uProfJoined").textContent = u.created_at;
+
+      const msgBtn = document.getElementById("uProfMsgBtn");
+      msgBtn.onclick = () => startDM(u.uv_id);
+
+      document.getElementById("userProfileModal").classList.remove("hidden");
+    }
+
+    async function saveProfile() {
+      const res = await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name: document.getElementById("profFullName").value,
+          department: document.getElementById("profDept").value,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error || "Could not save profile"); return; }
+      closeModals();
+      loadRooms();
+    }
+
+    async function openMembersModal() {
+      if (!activeRoom || activeRoom.room_type === "dm") return;
+      document.getElementById("membersModalTitle").textContent = `${activeRoom.display_name} • Members`;
+      document.getElementById("addMemberSearch").value = "";
+      document.getElementById("addMemberResults").innerHTML = "";
+      document.getElementById("membersModal").classList.remove("hidden");
+      await loadCurrentMembers();
+    }
+
+    async function loadCurrentMembers() {
+      const res = await fetch(`/api/rooms/${activeRoom.id}/members`);
+      const members = await res.json();
+      currentMemberIds = new Set(members.map(m => m.uv_id));
+      const div = document.getElementById("currentMembersList");
+      div.innerHTML = "";
+      members.forEach(m => {
+        const isMe = m.uv_id === CURRENT_USER_ID;
+        const row = document.createElement("div");
+        row.className = "result-row";
+        row.innerHTML = `
+          <div style="cursor:pointer;" onclick="openUserProfile('${escapeHtml(m.uv_id)}')">
+            <strong>${escapeHtml(m.full_name)}</strong>
+            <span class="role-tag">${escapeHtml(m.role)}</span>
+            <div style="font-size:0.74rem;color:#707579;">@${escapeHtml(m.username)} • ${escapeHtml(m.department)}</div>
+          </div>
+          ${isMe
+            ? "<span style='color:#707579;font-size:0.78rem;'>You</span>"
+            : `<button class="btn" onclick="startDM('${escapeHtml(m.uv_id)}')">Message</button>`}
+        `;
+        div.appendChild(row);
+      });
+      document.getElementById("activeRoomMeta").textContent = `${members.length} members • ${activeRoom.room_type}`;
+    }
+
+    async function searchMembersToAdd() {
+      const q = document.getElementById("addMemberSearch").value.trim();
+      const div = document.getElementById("addMemberResults");
+      if (!q) { div.innerHTML = ""; return; }
+      const res = await fetch(`/api/users/search?q=${encodeURIComponent(q)}`);
+      const users = await res.json();
+      div.innerHTML = users.length ? "" : "<div style='color:#707579;font-size:0.82rem;'>No matching students.</div>";
+      users.forEach(u => {
+        const already = currentMemberIds.has(u.uv_id);
+        const row = document.createElement("div");
+        row.className = "result-row";
+        row.innerHTML = `
+          <div style="cursor:pointer;" onclick="openUserProfile('${escapeHtml(u.uv_id)}')">
+            <strong>${escapeHtml(u.full_name)}</strong>
+            <span style="color:#2b7bba;font-size:0.78rem;">@${escapeHtml(u.username)}</span>
+            <div style="font-size:0.74rem;color:#707579;">${escapeHtml(u.department)}</div>
+          </div>
+          ${already
+            ? `<button class="btn secondary" onclick="startDM('${escapeHtml(u.uv_id)}')">Message</button>`
+            : `<button class="btn" onclick="addMemberToRoom('${escapeHtml(u.uv_id)}')">Add</button>`}
+        `;
+        div.appendChild(row);
+      });
+    }
+
+    async function addMemberToRoom(uvId) {
+      const res = await fetch(`/api/rooms/${activeRoom.id}/members/add`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uv_id: uvId }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.error || "Could not add member");
+        return;
+      }
+      await loadCurrentMembers();
+      await searchMembersToAdd();
+      loadRooms();
+    }
+
+    async function createRoom() {
+      const res = await fetch("/api/rooms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: document.getElementById("newRoomName").value,
+          description: document.getElementById("newRoomDesc").value,
+          room_type: document.getElementById("newRoomType").value,
+          is_private: false,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error || "Could not create"); return; }
+      document.getElementById("newRoomName").value = "";
+      document.getElementById("newRoomDesc").value = "";
+      closeModals();
+      loadRooms(data.room_id);
+    }
+
+    async function startDM(uvId) {
+      const res = await fetch("/api/dm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uv_id: uvId }),
+      });
+      const data = await res.json();
+      if (!res.ok) { alert(data.error || "Could not start chat"); return; }
+      closeModals();
+      loadRooms(data.room_id);
+    }
+
+    async function joinPublic(roomId) {
+      await fetch("/api/rooms/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ room_id: roomId }),
+      });
+      closeModals();
+      loadRooms(roomId);
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    socket.on("new_message", (m) => {
+      renderMessage(m);
+      loadRooms();
+    });
+
+    loadRooms();
+  </script>
+</body>
+</html>

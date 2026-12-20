@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Campus Connect - Sign In</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #c9e4c5 0%, #99d1b6 100%); padding: 16px;
+    }
+    .card {
+      width: 100%; max-width: 400px; background: #fff; padding: 28px;
+      border-radius: 14px; box-shadow: 0 12px 32px rgba(0,0,0,0.12);
+    }
+    h2 { margin: 0 0 4px; text-align: center; color: #2b7bba; }
+    .sub { text-align: center; color: #707579; font-size: 0.9rem; margin-bottom: 18px; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 16px; background: #f1f4f7; padding: 4px; border-radius: 10px; }
+    .tab {
+      flex: 1; padding: 9px; border-radius: 8px; border: none; background: transparent;
+      color: #5b646d; cursor: pointer; font-weight: 600;
+    }
+    .tab.active { background: #fff; color: #2b7bba; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+    label { display: block; font-size: 0.8rem; color: #5b646d; margin: 10px 0 4px; font-weight: 600; }
+    input, select {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #d7dde2;
+      background: #fff; color: #222; font-size: 0.95rem;
+    }
+    input:focus, select:focus { outline: none; border-color: #2b7bba; }
+    button.submit {
+      width: 100%; margin-top: 18px; padding: 12px; border-radius: 8px; border: none;
+      background: #419fd9; color: #fff; font-size: 1rem; font-weight: 600; cursor: pointer;
+    }
+    button.submit:hover { background: #3390ec; }
+    .error { margin-top: 12px; color: #d93025; font-size: 0.85rem; text-align: center; min-height: 18px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Campus Connect</h2>
+    <div class="sub">Connect with students using your University ID</div>
+
+    <div class="tabs">
+      <button class="tab active" id="tabLogin" onclick="showTab('login')">Login</button>
+      <button class="tab" id="tabRegister" onclick="showTab('register')">Register</button>
+    </div>
+
+    <form id="loginForm" onsubmit="handleLogin(event)">
+      <label>University ID or @username</label>
+      <input id="loginUvId" placeholder="BDU1601234 or @yohannes" required />
+      <label>Password</label>
+      <input id="loginPassword" type="password" placeholder="Enter password" required />
+      <button class="submit" type="submit">Log In</button>
+    </form>
+
+    <form id="registerForm" class="hidden" onsubmit="handleRegister(event)">
+      <label>University ID</label>
+      <input id="regUvId" placeholder="e.g. BDU1601234" required />
+      <label>Username (for friends to find you)</label>
+      <input id="regUsername" placeholder="e.g. yohannes_ab" required />
+      <label>Full Name</label>
+      <input id="regName" placeholder="Your full name" required />
+      <label>Department</label>
+      <select id="regDept">
+        <option value="Cybersecurity">Cybersecurity</option>
+        <option value="Computer Science">Computer Science</option>
+        <option value="Software Engineering">Software Engineering</option>
+        <option value="Electrical Engineering">Electrical Engineering</option>
+        <option value="Information Technology">Information Technology</option>
+        <option value="Other">Other</option>
+      </select>
+      <label>Password</label>
+      <input id="regPassword" type="password" placeholder="Min 6 characters" required />
+      <button class="submit" type="submit">Create Student Account</button>
+    </form>
+
+    <div class="error" id="errorMsg"></div>
+  </div>
+
+  <script>
+    function showTab(mode) {
+      document.getElementById("errorMsg").textContent = "";
+      document.getElementById("loginForm").classList.toggle("hidden", mode !== "login");
+      document.getElementById("registerForm").classList.toggle("hidden", mode !== "register");
+      document.getElementById("tabLogin").classList.toggle("active", mode === "login");
+      document.getElementById("tabRegister").classList.toggle("active", mode === "register");
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uv_id: document.getElementById("loginUvId").value,
+          password: document.getElementById("loginPassword").value,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) window.location.href = "/";
+      else document.getElementById("errorMsg").textContent = data.error || "Login failed";
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      const res = await fetch("/api/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          uv_id: document.getElementById("regUvId").value,
+          username: document.getElementById("regUsername").value,
+          full_name: document.getElementById("regName").value,
+          department: document.getElementById("regDept").value,
+          password: document.getElementById("regPassword").value,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) window.location.href = "/";
+      else document.getElementById("errorMsg").textContent = data.error || "Registration failed";
+    }
+  </script>
+</body>
+</html>
